@@ -1,4 +1,4 @@
-// swift-tools-version: 5.7
+// swift-tools-version: 5.8
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -10,26 +10,29 @@ let package = Package(
         .macOS("13"),
     ],
     products: [
-        // Products define the executables and libraries a package produces, and make them visible to other packages.
         .library(
             name: "AOSUniverse",
             targets: ["AOSUniverse"]),
     ],
     dependencies: [
-        // Dependencies declare other packages that this package depends on.
         .package(url: "https://github.com/marmelroy/Zip.git", branch: "master"),
         .package(url: "https://github.com/triple7/SwiftHorizons.git", branch: "main"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0"),
+        .package(url: "https://github.com/triple7/SwiftCelesTrak.git", branch: "main"),
+        .package(url: "https://github.com/triple7/SwiftSGP4.git", branch: "main"),
     ],
     targets: [
-        // Targets are the basic building blocks of a package. A target can define a module or a test suite.
-        // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "AOSUniverse",
             dependencies: [
                 .product(name: "Zip", package: "Zip"),
                 .product(name: "SwiftHorizons", package: "SwiftHorizons"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "SwiftCelesTrak", package: "SwiftCelesTrak"),
+                .product(name: "SwiftSGP4", package: "SwiftSGP4"),
+            ],
+            linkerSettings: [
+                .linkedLibrary("sqlite3"),
             ]),
         .testTarget(
             name: "AOSUniverseTests",

@@ -10,12 +10,30 @@
       }
     },
     {
+      "identity" : "swiftcelestrak",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/triple7/SwiftCelesTrak",
+      "state" : {
+        "branch" : "main",
+        "revision" : "f2bb2b5cb23c7e1257fa125cd46402caec377074"
+      }
+    },
+    {
       "identity" : "swifthorizons",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/triple7/SwiftHorizons.git",
       "state" : {
         "branch" : "main",
         "revision" : "7f28720ef68e5879eb6af8af7e1b33ddf0ded98c"
+      }
+    },
+    {
+      "identity" : "swiftsgp4",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/triple7/SwiftSGP4",
+      "state" : {
+        "branch" : "main",
+        "revision" : "d6b2244ff66a6d776ec07ec6d774b1cfc3902b7e"
       }
     },
     {
