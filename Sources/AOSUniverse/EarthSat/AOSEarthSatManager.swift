@@ -508,18 +508,8 @@ public final class AOSEarthSatManager: AOSSpatialQueryable, @unchecked Sendable 
                 let ratio = normDist / 1.05
                 let dampedDist = (0.11 + (0.74 * normDist) * pow(1.0 + ratio * ratio, -0.35)) * unitScale
                 let focusBoost: Float = (curFocusedIdx == i) ? 1.55 : 1.0
-                let satSizeScale: Float = {
-                    switch sat.category {
-                    case .station:        return 2.40
-                    case .science:        return 1.48
-                    case .geoComm:        return 1.38
-                    case .gnss, .weather: return 1.28
-                    case .rocketBody:     return 1.32
-                    case .starlink:       return 0.92
-                    case .debris:         return 0.72
-                    default:              return 1.05
-                    }
-                }()
+                let template = VoxelSatelliteTemplate.resolve(for: sat)
+                let satSizeScale = VoxelSatelliteTemplate.visualSizeScale(for: sat, template: template)
                 let hullWorldRadius = dampedDist * (0.0086 * cfg.apparentScale) * satSizeScale * focusBoost * 1.45
                 let hullAngularRad = atan2(hullWorldRadius, rawDist)
 

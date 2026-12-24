@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// Pure Swift embedded Metal shader modifiers for 1-draw-call 3D voxel satellite rendering.
+/// Pure Swift embedded Metal shader modifiers for 1-draw-call `64x64x64` 3D voxel satellite rendering.
 /// Self-contained in `AOSUniverse` with zero external `.metal` file reads.
 internal enum SatelliteVoxelShaders {
 
@@ -148,9 +148,10 @@ internal enum SatelliteVoxelShaders {
         float3 planePtVox = uvCentered.x * R_vox + uvCentered.y * U_vox;
         float3 camOriginVox = V_vox * camDistVox;
 
-        float3 srgbBody = float3(0.62f, 0.70f, 0.78f);
+        float3 srgbBody = float3(0.73f, 0.75f, 0.78f);
         int mode = int(u_colorMode + 0.5f);
-        if (mode == 0) {
+        bool isRealistic = (mode == 3);
+        if (mode == 0 || isRealistic) {
             if (catIdx == 0)      srgbBody = float3(0.86f, 0.80f, 0.67f);
             else if (catIdx == 1) srgbBody = float3(0.60f, 0.69f, 0.78f);
             else if (catIdx == 2) srgbBody = float3(0.55f, 0.71f, 0.69f);
@@ -190,7 +191,10 @@ internal enum SatelliteVoxelShaders {
         float earthBucket = floor( earthshine * 15.0f + 0.5f ) * 2.0f;
 
         bool useCoarse = (!isSelected) && ((voxelHalfExtent / rawDist) < 0.00135f);
-        float packedCode = float(templateIdx) + (useCoarse ? 32.0f : 0.0f) + (isSelected ? 64.0f : 0.0f);
+        float packedCode = float(clamp(templateIdx, 0, 48))
+            + (useCoarse ? 64.0f : 0.0f)
+            + (isSelected ? 128.0f : 0.0f)
+            + (isRealistic ? 256.0f : 0.0f);
 
         _geometry.texcoords[0] = planePtVox.xy;
         _geometry.texcoords[1] = float2(planePtVox.z, camOriginVox.x);
@@ -222,13 +226,15 @@ internal enum SatelliteVoxelShaders {
     }
 
     int codeInt = int(packedCode + 0.5f);
-    bool isSelected = (codeInt >= 64);
-    if (isSelected) codeInt -= 64;
-    bool useCoarse = (codeInt >= 32);
-    if (useCoarse) codeInt -= 32;
-    int templateIdx = clamp(codeInt, 0, 15);
+    bool isRealistic = (codeInt >= 256);
+    if (isRealistic) codeInt -= 256;
+    bool isSelected = (codeInt >= 128);
+    if (isSelected) codeInt -= 128;
+    bool useCoarse = (codeInt >= 64);
+    if (useCoarse) codeInt -= 64;
+    int templateIdx = clamp(codeInt, 0, 48);
 
-    int fineN   = clamp(int(u_fineGridSize + 0.5f), 8, 32);
+    int fineN   = clamp(int(u_fineGridSize + 0.5f), 8, 128);
     int coarseN = max(4, fineN / 2);
 
     if (!isSelected && !useCoarse && fineN >= 32 && pixSpanBox > 0.090f) {
@@ -257,10 +263,32 @@ internal enum SatelliteVoxelShaders {
     L = normalize(L);
     float3 V = -rayDir;
 
+    // Tight per-template AABB half-extents (padded dynamically by 1 active cell width so coarse MIPs never clip)
+    const float3 kTemplateHalfExtents[49] = {
+        float3(0.9688f, 0.2812f, 0.7500f), float3(0.9062f, 0.1875f, 0.9062f), float3(0.9062f, 0.5000f, 0.8125f),
+        float3(0.6875f, 0.7812f, 0.9688f), float3(0.9688f, 0.3125f, 0.7188f), float3(0.7500f, 0.7812f, 0.9062f),
+        float3(0.9688f, 0.5000f, 0.4375f), float3(0.9688f, 0.7500f, 0.6875f), float3(0.4062f, 0.4375f, 0.9688f),
+        float3(0.9688f, 0.4062f, 0.5312f), float3(0.9688f, 0.3125f, 0.5312f), float3(0.9688f, 0.2188f, 0.5000f),
+        float3(0.9688f, 0.8125f, 0.9062f), float3(0.5312f, 0.8750f, 0.5312f), float3(0.9688f, 0.2812f, 0.4375f),
+        float3(0.9688f, 0.3750f, 0.4688f), float3(0.9688f, 0.4062f, 0.6562f), float3(0.8438f, 0.3750f, 0.9688f),
+        float3(0.9375f, 0.3750f, 0.9062f), float3(0.9688f, 0.3125f, 0.6250f), float3(0.9688f, 0.3750f, 0.3125f),
+        float3(0.3438f, 0.9062f, 0.2500f), float3(0.9688f, 0.1800f, 0.4062f), float3(0.9375f, 0.2500f, 0.2500f),
+        float3(0.9375f, 0.2188f, 0.2188f), float3(0.9375f, 0.1875f, 0.3125f), float3(0.9062f, 0.6250f, 0.4062f),
+        float3(0.9688f, 0.4062f, 0.2188f), float3(0.9688f, 0.4375f, 0.5312f), float3(0.8125f, 0.5312f, 0.8125f),
+        float3(0.9375f, 0.4062f, 0.4062f), float3(0.2500f, 0.2500f, 0.8750f), float3(0.5938f, 0.4062f, 0.4688f),
+        float3(0.9688f, 0.3750f, 0.4062f), float3(0.8438f, 0.7812f, 0.9688f), float3(0.9688f, 0.7812f, 0.7812f),
+        float3(0.9688f, 0.7812f, 0.9375f), float3(0.9688f, 0.3125f, 0.6250f), float3(0.9688f, 0.6562f, 0.7188f),
+        float3(0.9688f, 0.3438f, 0.5625f), float3(0.9688f, 0.6562f, 0.8125f), float3(0.9688f, 0.4062f, 0.9688f),
+        float3(0.9688f, 0.4062f, 0.5312f), float3(0.9688f, 0.4375f, 0.6250f), float3(0.9688f, 0.2812f, 0.3125f),
+        float3(0.9688f, 0.1800f, 0.1800f), float3(0.9688f, 0.1875f, 0.2500f), float3(0.9688f, 0.3750f, 0.4375f),
+        float3(0.9688f, 0.5312f, 0.7188f)
+    };
+    float3 boxExt = min(float3(1.0f), kTemplateHalfExtents[templateIdx] + float3(2.0f / gridF));
+
     float3 safeDir = select(rayDir, copysign(1e-5f, rayDir), abs(rayDir) < 1e-5f);
     float3 invDir = 1.0f / safeDir;
-    float3 t0s = (-1.0f - rayOrigin) * invDir;
-    float3 t1s = ( 1.0f - rayOrigin) * invDir;
+    float3 t0s = (-boxExt - rayOrigin) * invDir;
+    float3 t1s = ( boxExt - rayOrigin) * invDir;
     float3 tmin3 = min(t0s, t1s);
     float3 tmax3 = max(t0s, t1s);
     float tNear = max(max(tmin3.x, tmin3.y), max(tmin3.z, 0.0f));
@@ -273,8 +301,13 @@ internal enum SatelliteVoxelShaders {
 
     if (tNear < tFar) {
         int maxIter = gridN * 3 - 1;
-        uint fineWidth = uint(fineN * fineN);
-        uint rowBase = uint(templateIdx * fineN);
+        uint fineU = uint(fineN);
+        uint coarseU = uint(coarseN);
+        uint fineZCols = fineU / 2u;
+        uint coarseZCols = max(1u, coarseU / 4u);
+        uint fineWidth = fineZCols * fineU;
+        uint stripH = fineU * 2u;
+        uint rowBase = uint(templateIdx) * stripH;
 
         if (tmin3.x >= tmin3.y && tmin3.x >= tmin3.z) {
             hitNormal = float3((rayDir.x >= 0.0f) ? -1.0f : 1.0f, 0.0f, 0.0f);
@@ -294,14 +327,24 @@ internal enum SatelliteVoxelShaders {
         float3 sideDist = (nextBox - rayOrigin) * invDir;
 
         for (int iter = 0; iter < maxIter; ++iter) {
-            if (cell.x < 0 || cell.x >= gridN || cell.y < 0 || cell.y >= gridN || cell.z < 0 || cell.z >= gridN) {
+            if (hitT > tFar || cell.x < 0 || cell.x >= gridN || cell.y < 0 || cell.y >= gridN || cell.z < 0 || cell.z >= gridN) {
                 break;
             }
-            uint tx = useCoarse
-                ? (fineWidth + uint(cell.z * coarseN + cell.x))
-                : uint(cell.z * fineN + cell.x);
-            uint ty = rowBase + uint(cell.y);
-            uint m = uint(u_voxelAtlas.read(uint2(tx, ty), 0).r * 255.0f / 32.0f + 0.5f);
+            uint tx;
+            uint ty;
+            uint zU = uint(cell.z);
+            if (useCoarse) {
+                uint czRow = zU / coarseZCols;
+                uint czCol = zU - czRow * coarseZCols;
+                tx = fineWidth + czCol * coarseU + uint(cell.x);
+                ty = rowBase + czRow * coarseU + uint(cell.y);
+            } else {
+                uint fzRow = zU / fineZCols;
+                uint fzCol = zU - fzRow * fineZCols;
+                tx = fzCol * fineU + uint(cell.x);
+                ty = rowBase + fzRow * fineU + uint(cell.y);
+            }
+            uint m = uint(u_voxelAtlas.read(uint2(tx, ty), 0).r * 255.0f / 16.0f + 0.5f);
             if (m > 0u) {
                 hitMat = m;
                 hitCell = cell;
@@ -384,15 +427,17 @@ internal enum SatelliteVoxelShaders {
         float specStrength = 0.42f;
 
         if (hitMat == 1u) {
+            // pvSolarBlue — Cobalt silicon photovoltaic wing
             float3 pvCellLinear = float3(0.068f, 0.138f, 0.295f);
             albedo = litMode ? (pvCellLinear * (0.92f + 0.14f * h)) : pvCellLinear;
             specTint = float3(0.48f, 0.66f, 0.90f);
             shininess = 42.0f;
             specStrength = 0.88f;
         } else if (hitMat == 2u) {
-            float3 kaptonLin = float3(0.56f, 0.34f, 0.11f);
-            albedo = mix(bodyCol, kaptonLin, 0.44f);
-            specTint = mix(bodyCol, float3(0.82f, 0.58f, 0.22f), 0.55f);
+            // goldFoil — Multi-layer Kapton gold thermal blanket
+            float3 kaptonLin = float3(0.60f, 0.36f, 0.095f);
+            albedo = isRealistic ? kaptonLin : mix(bodyCol, kaptonLin, 0.52f);
+            specTint = isRealistic ? float3(0.90f, 0.64f, 0.22f) : mix(bodyCol, float3(0.82f, 0.58f, 0.22f), 0.55f);
             if (litMode) {
                 float3 crinkle = (float3(fract(h * 13.7f), fract(h * 29.3f), fract(h * 53.1f)) - 0.5f) * 0.40f;
                 N = normalize(N + crinkle);
@@ -400,26 +445,85 @@ internal enum SatelliteVoxelShaders {
             shininess = 15.0f;
             specStrength = 0.76f;
         } else if (hitMat == 3u) {
-            albedo = bodyCol;
-            specTint = mix(bodyCol, float3(0.80f, 0.84f, 0.89f), 0.32f);
+            // aluminumHull — Brushed aerospace alloy / truss
+            float3 alloyLin = float3(0.48f, 0.51f, 0.56f);
+            albedo = isRealistic ? alloyLin : bodyCol;
+            specTint = isRealistic ? float3(0.78f, 0.82f, 0.88f) : mix(bodyCol, float3(0.80f, 0.84f, 0.89f), 0.32f);
             shininess = 11.0f;
             specStrength = 0.34f;
         } else if (hitMat == 4u) {
+            // mirrorDish — Parabolic metallic reflector / optical mirror
             float3 dishLinear = float3(0.615f, 0.665f, 0.730f);
             albedo = dishLinear;
             specTint = float3(0.88f, 0.92f, 0.96f);
             shininess = 54.0f;
             specStrength = 0.96f;
         } else if (hitMat == 5u) {
+            // matteCarbon — CFRP, optical tube cavity, interstage, RTG, engine bell
             albedo = float3(0.048f, 0.054f, 0.066f);
             specTint = float3(0.10f, 0.11f, 0.13f);
             shininess = 4.0f;
             specStrength = 0.05f;
-        } else {
-            albedo = litMode ? (bodyCol * (0.80f + 0.24f * h)) : bodyCol;
-            specTint = mix(bodyCol, float3(0.65f, 0.70f, 0.76f), 0.25f);
+        } else if (hitMat == 6u) {
+            // weatheredDebris — Scorched alloy fragment
+            float3 debBase = isRealistic ? float3(0.26f, 0.25f, 0.24f) : bodyCol;
+            albedo = litMode ? (debBase * (0.80f + 0.24f * h)) : debBase;
+            specTint = mix(debBase, float3(0.65f, 0.70f, 0.76f), 0.25f);
             shininess = 18.0f;
             specStrength = 0.45f;
+        } else if (hitMat == 7u) {
+            // whiteThermal — Crisp aerospace white beta-cloth / thermal paint / white HGA dish
+            float3 whiteLin = float3(0.74f, 0.76f, 0.79f);
+            albedo = isRealistic ? whiteLin : mix(bodyCol, whiteLin, 0.36f);
+            specTint = float3(0.84f, 0.86f, 0.90f);
+            shininess = 14.0f;
+            specStrength = 0.30f;
+        } else if (hitMat == 8u) {
+            // silverMLI — Gleaming silverized Teflon foil (Hubble barrel, Chandra, Starlink deck)
+            float3 silverLin = float3(0.63f, 0.67f, 0.72f);
+            albedo = isRealistic ? silverLin : mix(bodyCol, silverLin, 0.42f);
+            specTint = float3(0.86f, 0.90f, 0.95f);
+            if (litMode) {
+                float3 crinkle = (float3(fract(h * 17.3f), fract(h * 31.7f), fract(h * 47.9f)) - 0.5f) * 0.32f;
+                N = normalize(N + crinkle);
+            }
+            shininess = 26.0f;
+            specStrength = 0.72f;
+        } else if (hitMat == 9u) {
+            // amberSolarBlanket — Warm golden-amber Kapton PV blankets (ISS 8 wings & Tiangong CSS)
+            float3 amberPV = float3(0.47f, 0.25f, 0.068f);
+            albedo = litMode ? (amberPV * (0.92f + 0.14f * h)) : amberPV;
+            specTint = float3(0.88f, 0.60f, 0.24f);
+            shininess = 36.0f;
+            specStrength = 0.82f;
+        } else if (hitMat == 10u) {
+            // gaAsSolarDark — Charcoal-indigo low-albedo GaAs PV array (Starlink v2, Kuiper, Juno, CubeSats)
+            float3 gaAsLin = float3(0.038f, 0.056f, 0.115f);
+            albedo = litMode ? (gaAsLin * (0.90f + 0.16f * h)) : gaAsLin;
+            specTint = float3(0.36f, 0.48f, 0.72f);
+            shininess = 44.0f;
+            specStrength = 0.78f;
+        } else if (hitMat == 11u) {
+            // radiatorWhite — Cool silver-white thermal radiator panels (ISS S1/P1, Parker, EO-1)
+            float3 radLin = float3(0.67f, 0.72f, 0.78f);
+            albedo = isRealistic ? radLin : mix(bodyCol, radLin, 0.55f);
+            specTint = float3(0.82f, 0.87f, 0.93f);
+            shininess = 20.0f;
+            specStrength = 0.46f;
+        } else if (hitMat == 12u) {
+            // trueGoldMirror — Specular beryllium-gold mirror segments (JWST primary mirror)
+            float3 berylGold = float3(0.76f, 0.52f, 0.10f);
+            albedo = berylGold;
+            specTint = float3(0.98f, 0.78f, 0.30f);
+            shininess = 56.0f;
+            specStrength = 0.98f;
+        } else {
+            // copperTrim (13u) — Anodized copper/bronze helical L-band elements & thruster rings
+            float3 copperLin = float3(0.45f, 0.23f, 0.10f);
+            albedo = copperLin;
+            specTint = float3(0.80f, 0.52f, 0.30f);
+            shininess = 30.0f;
+            specStrength = 0.68f;
         }
 
         float faceAxisShade = (abs(hitNormal.y) > 0.5f)

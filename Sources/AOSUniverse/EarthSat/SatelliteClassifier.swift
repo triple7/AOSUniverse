@@ -240,11 +240,17 @@ internal enum SatelliteClassifier {
         case .debris:
             category = .debris
         case .payload, .unknown:
+            let isCommercialCubeSat = upperName.contains("CUBESAT") || upperName.contains("LEMUR") ||
+                upperName.hasPrefix("FLOCK") || upperName.contains("SUPERDOVE") ||
+                upperName.hasPrefix("KEPLER-") || (upperName.hasPrefix("HUBBLE ") && upperName != "HUBBLE SPACE TELESCOPE")
+
             if upperName.contains("ISS (ZARYA)") || upperName == "ISS" ||
                 upperName.contains("CSS (TIANHE)") || upperName.contains("WENTIAN") ||
                 upperName.contains("MENGTIAN") || upperName.contains("PROGRESS MS") ||
                 upperName.contains("SOYUZ MS") || upperName.contains("CREW DRAGON") ||
-                upperName.contains("SHENZHOU") || upperName.contains("POISK") || upperName.contains("NAUKA") {
+                upperName.contains("DRAGON CRS") || upperName.contains("SHENZHOU") ||
+                upperName.contains("TIANZHOU") || upperName.contains("CYGNUS") ||
+                upperName.contains("POISK") || upperName.contains("NAUKA") {
                 category = .station
             } else if upperName.contains("STARLINK") || upperName.contains("STARSHIELD") {
                 category = .starlink
@@ -255,27 +261,39 @@ internal enum SatelliteClassifier {
                         upperName.contains("BEIDOU") || upperName.contains("GLONASS") ||
                         (regime == .meo && upperName.contains("COSMOS 2")) {
                 category = .gnss
-            } else if upperName.contains("NOAA") || upperName.contains("GOES ") ||
-                        upperName.contains("METEOSAT") || upperName.contains("METOP") ||
+            } else if isCommercialCubeSat {
+                category = .amateurCubeSat
+            } else if upperName.contains("NOAA") || upperName.contains("GOES ") || upperName.contains("GOES-") ||
+                        upperName.contains("EWS-G") || upperName.contains("METEOSAT") || upperName.contains("METOP") ||
                         upperName.contains("HIMAWARI") || upperName.contains("FENGYUN") ||
                         upperName.contains("FY-") || upperName.contains("SUOMI") ||
                         upperName.contains("JPSS") || upperName.contains("SENTINEL-") ||
-                        upperName.contains("LANDSAT") {
+                        upperName.contains("LANDSAT") || upperName.contains("JASON-") || upperName.contains("JASON ") ||
+                        upperName.contains("CLOUDSAT") || upperName.contains("QUIKSCAT") || upperName.contains("QUICKSCAT") ||
+                        upperName.contains("CALIPSO") || upperName.contains("SMAP") || upperName.contains("GPM") ||
+                        upperName.contains("ICEYE") || upperName.contains("CAPELLA") || upperName.contains("RADARSAT") ||
+                        upperName.contains("TERRASAR") || upperName.contains("TANDEM-X") ||
+                        upperName.contains("COSMO-SKYMED") || upperName.contains("SAOCOM") ||
+                        upperName.contains("EO-1") {
                 category = .weather
-            } else if upperName.contains("HST") || upperName.contains("HUBBLE") ||
-                        upperName.contains("JWST") || upperName.contains("TERRA") ||
-                        upperName.contains("AQUA") || upperName.contains("AURA") ||
-                        upperName.contains("CHANDRA") || upperName.contains("XMM") ||
-                        upperName.contains("FERMI") || upperName.contains("SWIFT") ||
-                        upperName.contains("SWOT") || upperName.contains("ICESAT") ||
+            } else if upperName == "HST" || upperName.contains("HUBBLE SPACE") ||
+                        upperName == "CXO" || upperName.contains("CHANDRA") ||
+                        upperName.contains("JWST") || upperName.contains("JAMES WEBB") ||
+                        upperName == "GAIA" || upperName.contains("EUCLID") ||
+                        upperName == "TERRA" || upperName == "AQUA" || upperName == "AURA" ||
+                        upperName.contains("XMM") || upperName.contains("FERMI") ||
+                        upperName.contains("SWIFT") || upperName.contains("NUSTAR") ||
+                        upperName.contains("IXPE") || upperName.contains("XRISM") ||
+                        upperName == "SWOT" || upperName.contains("ICESAT") ||
                         upperName.contains("GRACE") || upperName.contains("CRYOSAT") ||
-                        upperName.contains("TESS") || upperName.contains("CHEOPS") {
+                        upperName == "TESS" || upperName.contains("CHEOPS") ||
+                        upperName == "SOHO" || upperName.contains("DSCOVR") ||
+                        upperName == "ACE" || upperName == "WIND" ||
+                        upperName == "LRO" || upperName.contains("LUNAR RECON") {
                 category = .science
             } else if regime == .geo {
                 category = .geoComm
-            } else if upperName.contains("CUBESAT") || upperName.contains("LEMUR") ||
-                        upperName.contains("FLOCK") || upperName.contains("SUPERDOVE") ||
-                        upperName.contains("AO-") || upperName.contains("SO-50") ||
+            } else if upperName.contains("AO-") || upperName.contains("SO-50") ||
                         upperName.contains("FO-") || upperName.contains("IO-") ||
                         upperName.contains("FUNCUBE") || upperName.contains("FOX-") ||
                         (verifiedBands != nil && !(verifiedBands?.isEmpty ?? true) &&

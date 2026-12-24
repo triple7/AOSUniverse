@@ -8,16 +8,19 @@ import Foundation
 
 extension AOSBody: @unchecked Sendable {}
 
-/// Shared 3D GPU voxel atlas resolution tiers:
-/// - `.tier8`:  8×8×8 fine + 4×4×4 coarse MIP   ( 10 KB VRAM)
-/// - `.tier16`: 16×16×16 fine + 8×8×8 coarse    ( 80 KB VRAM)
-/// - `.tier32`: 32×32×32 fine + 16×16×16 coarse (640 KB VRAM) [Promoted Default]
+/// Shared 3D GPU voxel atlas resolution tiers (49 real-life NASA & constellation templates, zero-waste 2D slice-folded layout):
+/// - `.tier8`:  8×8×8 fine + 4×4×4 coarse MIP     (   27 KB VRAM)
+/// - `.tier16`: 16×16×16 fine + 8×8×8 coarse      (  220 KB VRAM)
+/// - `.tier32`: 32×32×32 fine + 16×16×16 coarse   (1,764 KB VRAM)
+/// - `.tier64`: 64×64×64 fine + 32×32×32 coarse   (13.78 MB VRAM) [Canonical Master Basis & Default]
 public enum AOSVoxelResolutionTier: String, Codable, CaseIterable, Identifiable, Sendable {
     case tier8 = "A"
     case tier16 = "B"
     case tier32 = "C"
+    case tier64 = "D"
 
-    public static let defaultTier: AOSVoxelResolutionTier = .tier32
+    public static let defaultTier: AOSVoxelResolutionTier = .tier64
+    public static let templateCount: Int = 49
 
     public var id: String { rawValue }
 
@@ -26,15 +29,20 @@ public enum AOSVoxelResolutionTier: String, Codable, CaseIterable, Identifiable,
         case .tier8:  return 8
         case .tier16: return 16
         case .tier32: return 32
+        case .tier64: return 64
         }
     }
 
     public var coarseGridSize: Int { fineGridSize / 2 }
-    internal var subdivisionScaleFrom8: Int { fineGridSize / 8 }
-    internal var fineAtlasWidth: Int { fineGridSize * fineGridSize }
-    internal var coarseAtlasWidth: Int { coarseGridSize * coarseGridSize }
+    internal var fineZCols: Int { fineGridSize / 2 }
+    internal var fineZRows: Int { 2 }
+    internal var templateStripHeight: Int { fineGridSize * fineZRows }
+    internal var coarseZRows: Int { 4 }
+    internal var coarseZCols: Int { max(1, coarseGridSize / 4) }
+    internal var fineAtlasWidth: Int { fineZCols * fineGridSize }
+    internal var coarseAtlasWidth: Int { coarseZCols * coarseGridSize }
     public var atlasWidth: Int { fineAtlasWidth + coarseAtlasWidth }
-    public var atlasHeight: Int { 16 * fineGridSize }
+    public var atlasHeight: Int { Self.templateCount * templateStripHeight }
     public var atlasByteSize: Int { atlasWidth * atlasHeight }
     public var atlasKilobytes: Int { atlasByteSize / 1024 }
     public var maxDDAStepsFine: Int { fineGridSize * 3 - 1 }
@@ -44,8 +52,9 @@ public enum AOSVoxelResolutionTier: String, Codable, CaseIterable, Identifiable,
     public var dimensionsLabel: String { "\(fineGridSize)×\(fineGridSize)×\(fineGridSize)" }
 }
 
-/// GPU spacecraft base-body color scheme (solar arrays & dishes retain physical aerospace tones).
+/// GPU spacecraft base-body color scheme (`realistic` uses full NASA physical aerospace material colors).
 public enum AOSEarthSatColorMode: Int, Codable, CaseIterable, Identifiable, Sendable {
+    case realistic = 3
     case category = 0
     case frequencyBand = 1
     case orbitalRegime = 2
@@ -54,6 +63,7 @@ public enum AOSEarthSatColorMode: Int, Codable, CaseIterable, Identifiable, Send
 
     public var title: String {
         switch self {
+        case .realistic:     return "REALISTIC"
         case .category:      return "CATEGORY"
         case .frequencyBand: return "RF BAND"
         case .orbitalRegime: return "ORBIT SHELL"
@@ -233,7 +243,7 @@ public struct AOSEarthSatRenderConfig: Codable, Equatable, Sendable {
         categoryMask: UInt16 = AOSEarthSatCategory.allBitMask,
         frequencyBandMask: UInt16 = AOSEarthSatBandMask.allBands.rawValue,
         voxelTier: AOSVoxelResolutionTier = .defaultTier,
-        colorMode: AOSEarthSatColorMode = .category,
+        colorMode: AOSEarthSatColorMode = .realistic,
         apparentScale: Float = 1.0,
         includeRocketBoosters: Bool = true,
         includeRecentLaunches: Bool = true,

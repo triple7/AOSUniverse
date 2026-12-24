@@ -54,12 +54,12 @@ internal func makePlatformSCNVector3(_ x: Float, _ y: Float, _ z: Float) -> SCNV
     #endif
 }
 
-/// High-throughput single-draw-call 3D Voxel renderer for 19,000+ satellites across A (8^3), B (16^3), and C (32^3).
+/// High-throughput single-draw-call 3D Voxel renderer for 19,000+ satellites across A (8^3), B (16^3), C (32^3), and D (64^3).
 internal final class EarthSatelliteRenderer: @unchecked Sendable {
     // 24-byte tightly packed static quad vertex (4 vertices per satellite = 96 bytes/sat)
     private struct StaticQuadVertex {
         var quadUV: SIMD2<UInt16>             // offset 0  (4 B, .half2)  -> u, v in {0, 1}
-        var templateAndCatBand: SIMD2<UInt16> // offset 4  (4 B, .half2)  -> (voxelTemplate 0..15, catIdx*16 + domBand 0..169)
+        var templateAndCatBand: SIMD2<UInt16> // offset 4  (4 B, .half2)  -> (voxelTemplate 0..48, catIdx*16 + domBand 0..169)
         var masks: SIMD2<UInt16>              // offset 8  (4 B, .half2)  -> (categoryBitMask 0..1024, bandBitMask 0..511)
         var sizeAndPhase: SIMD2<UInt16>       // offset 12 (4 B, .half2)  -> (sizeScale, phaseRadians)
         var satIndexAndRegime: SIMD2<Float>   // offset 16 (8 B, .float2) -> (exact satIndex, regimeIdx + tumbleFlag*8)
@@ -175,7 +175,7 @@ internal final class EarthSatelliteRenderer: @unchecked Sendable {
         mat.setValue(NSNumber(value: Float(1.0)), forKey: "u_debrisTumbleEnabled")
         mat.setValue(NSNumber(value: Float(AOSEarthSatCategory.allBitMask)), forKey: "u_categoryMask")
         mat.setValue(NSNumber(value: Float(0x01FF)), forKey: "u_bandMask")
-        mat.setValue(NSNumber(value: Float(0.0)), forKey: "u_colorMode")
+        mat.setValue(NSNumber(value: Float(AOSEarthSatColorMode.realistic.rawValue)), forKey: "u_colorMode")
         mat.setValue(NSNumber(value: Float(-1.0)), forKey: "u_selectedIndex")
         mat.setValue(NSNumber(value: Float(0.0)), forKey: "u_animTime")
         mat.setValue(NSValue(scnVector3: makePlatformSCNVector3(0.6667, 0.3333, 0.6667)), forKey: "u_sunDirection")
@@ -339,18 +339,7 @@ internal final class EarthSatelliteRenderer: @unchecked Sendable {
             let bandMask = sat.frequencyBands.rawValue
             let regimeVal = Float(sat.regime.rawValue) + (template.tumblesInOrbit ? 8.0 : 0.0)
 
-            let sizeScale: Float = {
-                switch sat.category {
-                case .station:        return 2.40
-                case .science:        return 1.48
-                case .geoComm:        return 1.38
-                case .gnss, .weather: return 1.28
-                case .rocketBody:     return 1.32
-                case .starlink:       return 0.92
-                case .debris:         return 0.72
-                default:              return 1.05
-                }
-            }()
+            let sizeScale = VoxelSatelliteTemplate.visualSizeScale(for: sat, template: template)
             let phaseRad = (Float(sat.noradID % 997) / 997.0) * 6.2831853
 
             let templateVec = SIMD2<UInt16>(
